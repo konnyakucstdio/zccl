@@ -25,6 +25,10 @@ void ZCCL_float_decompress_openmp_threadblock(float **newData,
     int blockSize,
     unsigned char *cmpBytes)
 {
+if (nbEle == 0) {
+    *newData = NULL;
+    return;
+}
 #ifdef _OPENMP
     *newData = (float *) malloc(sizeof(float) * nbEle);
     size_t *offsets = (size_t *) cmpBytes;
@@ -250,6 +254,9 @@ void ZCCL_float_decompress_single_thread_arg(float *newData,
     int blockSize,
     unsigned char *cmpBytes)
 {
+if (nbEle == 0) {
+    return;
+}
     size_t *offsets = (size_t *) cmpBytes;
     unsigned char *rcp;
     unsigned int nbThreads = 0;
@@ -379,6 +386,9 @@ size_t ZCCL_float_decompress_single_thread_arg_record(float *newData,
     int blockSize,
     unsigned char *cmpBytes)
 {
+if (nbEle == 0) {
+    return;
+}
     size_t total_memaccess = 0;
 
     size_t *offsets = (size_t *) cmpBytes;
@@ -541,6 +551,9 @@ void ZCCL_float_decompress_openmp_threadblock_arg(float *newData,
     int blockSize,
     unsigned char *cmpBytes)
 {
+if (nbEle == 0) {
+    return;
+}
 #ifdef _OPENMP
 
     size_t *offsets = (size_t *) cmpBytes;
@@ -759,6 +772,11 @@ void ZCCL_float_decompress_openmp_threadblock_randomaccess(float **newData,
     int blockSize,
     unsigned char *cmpBytes)
 {
+if (nbEle == 0) {
+    *newData = NULL;
+    return;
+}
+
 #ifdef _OPENMP
     *newData = (float *) malloc(sizeof(float) * nbEle);
     size_t *offsets = (size_t *) cmpBytes;
@@ -993,6 +1011,10 @@ void ZCCL_float_homomophic_add_openmp_threadblock(unsigned char *final_cmpBytes,
     unsigned char *cmpBytes,
     unsigned char *cmpBytes2)
 {
+if (nbEle == 0) {
+    *final_cmpSize = 0;
+    return;
+}
 #ifdef _OPENMP
 
     size_t maxPreservedBufferSize = sizeof(float) * nbEle;
@@ -1686,6 +1708,10 @@ void ZCCL_float_homomophic_add_single_thread(unsigned char *final_cmpBytes,
     unsigned char *cmpBytes,
     unsigned char *cmpBytes2)
 {
+if (nbEle == 0) {
+    *final_cmpSize = 0;
+    return;
+}
     size_t maxPreservedBufferSize = sizeof(float) * nbEle;
     size_t maxPreservedBufferSize_perthread = 0;
 
@@ -2076,6 +2102,10 @@ void ZCCL_float_homomophic_add_openmp_threadblock_record(unsigned char *final_cm
     int *total_counter_3,
     int *total_counter_4)
 {
+if (nbEle == 0) {
+    *final_cmpBytes = 0;
+    return;
+}
 #ifdef _OPENMP
 
     size_t maxPreservedBufferSize = sizeof(float) * nbEle;

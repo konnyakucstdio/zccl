@@ -41,6 +41,16 @@ extern "C" {
 #include "ZCCLd_float.h"
 #include "ZCCL_TypeManager.h"
 
+/* Expansion factor for compressed-data buffers — varies by data size.
+ * Smaller data needs more headroom because compression overhead dominates. */
+static inline int get_buf_exp(size_t nbytes) {
+    if (nbytes <= 4096)    return 24;   /* ≤ 4 KB    — very small, max overhead */
+    if (nbytes <= 65536)   return 12;   /* 4–64 KB   — small */
+    if (nbytes <= 1048576) return 6;    /* 64 KB–1 MB — medium */
+    return 4;                            /* > 1 MB    — large, compresses well */
+}
+// #define VERBOSE 1
+
 typedef union lint16
 {
 	unsigned short usvalue;

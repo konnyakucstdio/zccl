@@ -7,6 +7,26 @@
 
 #ifndef _ZCCL_UTILS_H
 #define _ZCCL_UTILS_H
+#include <mpi.h>  // because used MPI_Datatype
+#include <stddef.h>  // because using sizeof
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * correctly get sizes for MPI_Datatype
+ */
+static inline size_t mpi_sizeof(MPI_Datatype dttype) {
+    int size;
+    int ret = MPI_Type_size(dttype, &size);
+    return (size_t)size;
+}
+
+#ifdef __cplusplus
+}
+#endif
+
 
 void get_4_digits(int input, int *output);
 

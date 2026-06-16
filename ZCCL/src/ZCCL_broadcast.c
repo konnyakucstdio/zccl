@@ -34,17 +34,19 @@ int MPI_Bcast_ZCCL(void *buffer,
     MPI_Status stas[2];
     int is_contig;
     MPI_Aint type_size;
+    int buf_exp = 0;
     void *tmp_buf = NULL;
 
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_size(comm, &comm_size);
 
     type_size = sizeof(data_type);
+    buf_exp = get_buf_exp(tmp_len * type_size);
 
     size_t outSize;
     size_t byteLength;
     int *compressed_sizes = (int *) malloc(comm_size * sizeof(int));
-    unsigned char *outputBytes = (unsigned char *) malloc(tmp_len * type_size);
+    unsigned char *outputBytes = (unsigned char *) malloc(buf_exp * tmp_len * type_size);
     if (rank == root) {
         ZCCL_float_single_thread_arg(outputBytes, buffer, &outSize, absErrBound, count, blockSize);
     }
@@ -123,17 +125,19 @@ int MPI_Bcast_ZCCL_mt(void *buffer,
     MPI_Status stas[2];
     int is_contig;
     MPI_Aint type_size;
+    int buf_exp = 0;
     void *tmp_buf = NULL;
 
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_size(comm, &comm_size);
 
     type_size = sizeof(data_type);
+    buf_exp = get_buf_exp(tmp_len * type_size);
 
     size_t outSize;
     size_t byteLength;
     int *compressed_sizes = (int *) malloc(comm_size * sizeof(int));
-    unsigned char *outputBytes = (unsigned char *) malloc(tmp_len * type_size);
+    unsigned char *outputBytes = (unsigned char *) malloc(buf_exp * tmp_len * type_size);
     if (rank == root) {
         ZCCL_float_openmp_threadblock_arg(
             outputBytes, buffer, &outSize, absErrBound, count, blockSize);

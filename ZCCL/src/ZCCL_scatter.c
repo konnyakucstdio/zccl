@@ -36,9 +36,9 @@ int MPIR_Scatter_ZCCL(const void *sendbuf,
     MPI_Comm_size(comm, &comm_size);
 
     if (rank == root)
-        extent = sizeof(sendtype);
+        extent = mpi_sizeof(sendtype);
 
-    int tmp_len = 0;
+    int tmp_len = 0, buf_exp = 0;
     double absErrBound = compressionRatio;
     tmp_len = sendcount * comm_size;
     void *tmpbuf;
@@ -50,18 +50,19 @@ int MPIR_Scatter_ZCCL(const void *sendbuf,
     int *compressed_offsets = (int *) malloc(comm_size * sizeof(int));
     int *compressed_lefts = (int *) malloc(comm_size * sizeof(int));
 
-    unsigned char *outputBytes = (unsigned char *) malloc(tmp_len * sizeof(sendtype));
+    buf_exp = get_buf_exp(tmp_len * mpi_sizeof(sendtype));
+    unsigned char *outputBytes = (unsigned char *) malloc(buf_exp * tmp_len * mpi_sizeof(sendtype));
 
     relative_rank = (rank >= root) ? rank - root : rank - root + comm_size;
 
     MPI_Aint nbytes;
     if (rank == root) {
         MPI_Aint sendtype_size;
-        sendtype_size = sizeof(sendtype);
+        sendtype_size = mpi_sizeof(sendtype);
         nbytes = sendtype_size * sendcount;
     } else {
         MPI_Aint recvtype_size;
-        recvtype_size = sizeof(recvtype);
+        recvtype_size = mpi_sizeof(recvtype);
         nbytes = recvtype_size * recvcount;
     }
 
@@ -80,15 +81,15 @@ int MPIR_Scatter_ZCCL(const void *sendbuf,
             if (recvbuf != MPI_IN_PLACE)
                 memcpy(tmp_buf,
                     ((char *) sendbuf + extent * sendcount * rank),
-                    sendcount * (comm_size - rank) * sizeof(sendtype));
+                    sendcount * (comm_size - rank) * mpi_sizeof(sendtype));
             else
                 memcpy((char *) tmp_buf + nbytes,
                     ((char *) sendbuf + extent * sendcount * (rank + 1)),
-                    sendcount * (comm_size - rank - 1) * sizeof(sendtype));
+                    sendcount * (comm_size - rank - 1) * mpi_sizeof(sendtype));
 
             memcpy(((char *) tmp_buf + nbytes * (comm_size - rank)),
                 sendbuf,
-                sendcount * rank * sizeof(sendtype));
+                sendcount * rank * mpi_sizeof(sendtype));
 
             curr_cnt = nbytes * comm_size;
         } else
@@ -100,7 +101,7 @@ int MPIR_Scatter_ZCCL(const void *sendbuf,
         int i = 0, j = 0;
         for (i = 0; i < curr_cnt; i += sendcount) {
             ZCCL_float_single_thread_arg((char *) outputBytes + offset,
-                (char *) sendbuf + i * sizeof(recvtype),
+                (char *) sendbuf + i * mpi_sizeof(recvtype),
                 &outSize,
                 absErrBound,
                 sendcount,
@@ -119,7 +120,7 @@ int MPIR_Scatter_ZCCL(const void *sendbuf,
         int i = 0, j = 0;
         for (i = 0; i < curr_cnt; i += sendcount) {
             ZCCL_float_single_thread_arg((char *) outputBytes + offset,
-                (char *) tmp_buf + i * sizeof(recvtype),
+                (char *) tmp_buf + i * mpi_sizeof(recvtype),
                 &outSize,
                 absErrBound,
                 sendcount,
@@ -204,7 +205,7 @@ int MPIR_Scatter_ZCCL(const void *sendbuf,
             recvbuf, recvcount, absErrBound, blockSize, (char *) outputBytes);
     }
     if ((rank == root) && (root == 0) && (recvbuf != MPI_IN_PLACE)) {
-        memcpy(recvbuf, sendbuf, sendcount * sizeof(sendtype));
+        memcpy(recvbuf, sendbuf, sendcount * mpi_sizeof(sendtype));
     } else if (!(relative_rank % 2) && (recvbuf != MPI_IN_PLACE)) {
         ZCCL_float_decompress_single_thread_arg(
             recvbuf, recvcount, absErrBound, blockSize, (char *) outputBytes);
@@ -250,9 +251,9 @@ int MPIR_Scatter_ZCCL_mt(const void *sendbuf,
     MPI_Comm_size(comm, &comm_size);
 
     if (rank == root)
-        extent = sizeof(sendtype);
+        extent = mpi_sizeof(sendtype);
 
-    int tmp_len = 0;
+    int tmp_len = 0, buf_exp = 0;
     double absErrBound = compressionRatio;
     tmp_len = sendcount * comm_size;
     void *tmpbuf;
@@ -264,18 +265,19 @@ int MPIR_Scatter_ZCCL_mt(const void *sendbuf,
     int *compressed_offsets = (int *) malloc(comm_size * sizeof(int));
     int *compressed_lefts = (int *) malloc(comm_size * sizeof(int));
 
-    unsigned char *outputBytes = (unsigned char *) malloc(tmp_len * sizeof(sendtype));
+    buf_exp = get_buf_exp(tmp_len * mpi_sizeof(sendtype));
+    unsigned char *outputBytes = (unsigned char *) malloc(buf_exp * tmp_len * mpi_sizeof(sendtype));
 
     relative_rank = (rank >= root) ? rank - root : rank - root + comm_size;
 
     MPI_Aint nbytes;
     if (rank == root) {
         MPI_Aint sendtype_size;
-        sendtype_size = sizeof(sendtype);
+        sendtype_size = mpi_sizeof(sendtype);
         nbytes = sendtype_size * sendcount;
     } else {
         MPI_Aint recvtype_size;
-        recvtype_size = sizeof(recvtype);
+        recvtype_size = mpi_sizeof(recvtype);
         nbytes = recvtype_size * recvcount;
     }
 
@@ -294,15 +296,15 @@ int MPIR_Scatter_ZCCL_mt(const void *sendbuf,
             if (recvbuf != MPI_IN_PLACE)
                 memcpy(tmp_buf,
                     ((char *) sendbuf + extent * sendcount * rank),
-                    sendcount * (comm_size - rank) * sizeof(sendtype));
+                    sendcount * (comm_size - rank) * mpi_sizeof(sendtype));
             else
                 memcpy((char *) tmp_buf + nbytes,
                     ((char *) sendbuf + extent * sendcount * (rank + 1)),
-                    sendcount * (comm_size - rank - 1) * sizeof(sendtype));
+                    sendcount * (comm_size - rank - 1) * mpi_sizeof(sendtype));
 
             memcpy(((char *) tmp_buf + nbytes * (comm_size - rank)),
                 sendbuf,
-                sendcount * rank * sizeof(sendtype));
+                sendcount * rank * mpi_sizeof(sendtype));
 
             curr_cnt = nbytes * comm_size;
         } else
@@ -314,7 +316,7 @@ int MPIR_Scatter_ZCCL_mt(const void *sendbuf,
         int i = 0, j = 0;
         for (i = 0; i < curr_cnt; i += sendcount) {
             ZCCL_float_openmp_threadblock_arg((char *) outputBytes + offset,
-                (char *) sendbuf + i * sizeof(recvtype),
+                (char *) sendbuf + i * mpi_sizeof(recvtype),
                 &outSize,
                 absErrBound,
                 sendcount,
@@ -333,7 +335,7 @@ int MPIR_Scatter_ZCCL_mt(const void *sendbuf,
         int i = 0, j = 0;
         for (i = 0; i < curr_cnt; i += sendcount) {
             ZCCL_float_openmp_threadblock_arg((char *) outputBytes + offset,
-                (char *) tmp_buf + i * sizeof(recvtype),
+                (char *) tmp_buf + i * mpi_sizeof(recvtype),
                 &outSize,
                 absErrBound,
                 sendcount,
@@ -418,7 +420,7 @@ int MPIR_Scatter_ZCCL_mt(const void *sendbuf,
             recvbuf, recvcount, absErrBound, blockSize, (char *) outputBytes);
     }
     if ((rank == root) && (root == 0) && (recvbuf != MPI_IN_PLACE)) {
-        memcpy(recvbuf, sendbuf, sendcount * sizeof(sendtype));
+        memcpy(recvbuf, sendbuf, sendcount * mpi_sizeof(sendtype));
     } else if (!(relative_rank % 2) && (recvbuf != MPI_IN_PLACE)) {
         ZCCL_float_decompress_openmp_threadblock_arg(
             recvbuf, recvcount, absErrBound, blockSize, (char *) outputBytes);

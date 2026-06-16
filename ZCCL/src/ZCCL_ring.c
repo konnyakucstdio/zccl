@@ -29,7 +29,8 @@ int MPIR_Allgatherv_intra_ring_RI2_mt_oa_record(const void *sendbuf,
     MPI_Status status;
     MPI_Aint recvtype_extent;
     int total_count;
-    recvtype_extent = sizeof(recvtype);
+    int buf_exp = 0;
+    recvtype_extent = mpi_sizeof(recvtype);
     double absErrBound = compressionRatio;
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_size(comm, &comm_size);
@@ -44,8 +45,10 @@ int MPIR_Allgatherv_intra_ring_RI2_mt_oa_record(const void *sendbuf,
     if (total_count == 0)
         goto fn_exit;
 
+    buf_exp = get_buf_exp(total_count * recvtype_extent);
+
     if (sendbuf != MPI_IN_PLACE) {
-        memcpy((char *) recvbuf + displs[rank] * sizeof(recvtype),
+        memcpy((char *) recvbuf + displs[rank] * mpi_sizeof(recvtype),
             sendbuf,
             sizeof(data_type) * sendcount);
     }
@@ -64,10 +67,11 @@ int MPIR_Allgatherv_intra_ring_RI2_mt_oa_record(const void *sendbuf,
 
     int *compressed_sizes = (int *) malloc(comm_size * sizeof(int));
 
-    void *temp_recvbuf = (void *) malloc(total_count * recvtype_extent);
+    void *temp_recvbuf = (void *) malloc(buf_exp * total_count * recvtype_extent);
 
     osbuf = (char *) recvbuf + ((displs[sidx]) * recvtype_extent + soffset);
-    sbuf = (char *) temp_recvbuf + ((displs[sidx]) * recvtype_extent + soffset);
+    // offset affected by the offset
+    sbuf = (char *) temp_recvbuf + buf_exp * ((displs[sidx]) * recvtype_extent + soffset /* will always be zero here? */);
 
     ZCCL_float_openmp_threadblock_arg(
         sbuf, osbuf, &outSize, absErrBound, (recvcounts[sidx]), blockSize);
@@ -108,8 +112,9 @@ int MPIR_Allgatherv_intra_ring_RI2_mt_oa_record(const void *sendbuf,
             ? chunk_count
             : (compressed_sizes[ridx] - roffset);
 
-        sbuf = (char *) temp_recvbuf + ((displs[sidx]) * recvtype_extent + soffset);
-        rbuf = (char *) temp_recvbuf + ((displs[ridx]) * recvtype_extent + roffset);
+        // affect offset here
+        sbuf = (char *) temp_recvbuf + (buf_exp * (displs[sidx]) * recvtype_extent + soffset);
+        rbuf = (char *) temp_recvbuf + (buf_exp * (displs[ridx]) * recvtype_extent + roffset);
 
         if (!tosend)
             sendnow = 0;
@@ -161,11 +166,12 @@ int MPIR_Allgatherv_intra_ring_RI2_mt_oa_record(const void *sendbuf,
         }
     }
     for (i = 0; i < comm_size; i++) {
+        // offset affected here
         ZCCL_float_decompress_openmp_threadblock_arg((char *) recvbuf + displs[i] * recvtype_extent,
             recvcounts[i],
             absErrBound,
             blockSize,
-            (char *) temp_recvbuf + displs[i] * recvtype_extent);
+            (char *) temp_recvbuf + buf_exp * displs[i] * recvtype_extent);
     }
     free(temp_recvbuf);
     free(compressed_sizes);
@@ -200,10 +206,13 @@ int MPI_Allreduce_ZCCL_RI2_mt_oa_record(const void *sendbuf,
     int flag;
     MPI_Request reqs[2];
     MPI_Status stas[2];
-    extent = sizeof(datatype);
+    int buf_exp = 0;
+    extent = mpi_sizeof(datatype);
     is_inplace = (sendbuf == MPI_IN_PLACE);
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_size(comm, &nranks);
+
+    buf_exp = get_buf_exp(tmp_len * extent);
 
     size_t outSize;
     size_t byteLength;
@@ -231,12 +240,14 @@ int MPI_Allreduce_ZCCL_RI2_mt_oa_record(const void *sendbuf,
         displs[i] = displs[i - 1] + cnts[i - 1];
 
     if (!is_inplace) {
-        memcpy(recvbuf, sendbuf, sizeof(datatype) * count);
+        memcpy(recvbuf, sendbuf, mpi_sizeof(datatype) * count);
     }
 
-    tmpbuf = (void *) malloc(tmp_len * extent);
-
-    unsigned char *outputBytes = (unsigned char *) malloc(tmp_len * extent);
+    // need more space for tmpbuf ( temporary buffer for compressed data!)
+    tmpbuf = (void *) malloc( buf_exp * tmp_len * extent );
+    
+    // need more space for outputBytes!
+    unsigned char *outputBytes = (unsigned char *) malloc(buf_exp * tmp_len * extent);
     float *newData = (float *) malloc(cnts[0] * extent);
 
     src = (nranks + rank - 1) % nranks;
@@ -247,8 +258,9 @@ int MPI_Allreduce_ZCCL_RI2_mt_oa_record(const void *sendbuf,
         send_rank = (nranks + rank - 1 - i) % nranks;
 
         tag = tag_base;
-
-        mpi_errno = MPI_Irecv(tmpbuf, cnts[recv_rank] * extent, MPI_BYTE, src, tag, comm, &reqs[0]);
+        
+        // recieve len be extended to twice the size for safety
+        mpi_errno = MPI_Irecv(tmpbuf, buf_exp * cnts[recv_rank] * extent, MPI_BYTE, src, tag, comm, &reqs[0]);
         if (mpi_errno) {
             exit(-1);
         }
@@ -325,7 +337,8 @@ int MPIR_Allgatherv_intra_ring_RI2_st_oa_record(const void *sendbuf,
     MPI_Status status;
     MPI_Aint recvtype_extent;
     int total_count;
-    recvtype_extent = sizeof(recvtype);
+    int buf_exp = 0;
+    recvtype_extent = mpi_sizeof(recvtype);
     double absErrBound = compressionRatio;
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_size(comm, &comm_size);
@@ -340,8 +353,10 @@ int MPIR_Allgatherv_intra_ring_RI2_st_oa_record(const void *sendbuf,
     if (total_count == 0)
         goto fn_exit;
 
+    buf_exp = get_buf_exp(total_count * recvtype_extent);
+
     if (sendbuf != MPI_IN_PLACE) {
-        memcpy((char *) recvbuf + displs[rank] * sizeof(recvtype),
+        memcpy((char *) recvbuf + displs[rank] * mpi_sizeof(recvtype),
             sendbuf,
             sizeof(data_type) * sendcount);
     }
@@ -361,10 +376,10 @@ int MPIR_Allgatherv_intra_ring_RI2_st_oa_record(const void *sendbuf,
 
     int *compressed_sizes = (int *) malloc(comm_size * sizeof(int));
 
-    void *temp_recvbuf = (void *) malloc(total_count * recvtype_extent);
+    void *temp_recvbuf = (void *) malloc(buf_exp * total_count * recvtype_extent);
 
     osbuf = (char *) recvbuf + ((displs[sidx]) * recvtype_extent + soffset);
-    sbuf = (char *) temp_recvbuf + ((displs[sidx]) * recvtype_extent + soffset);
+    sbuf = (char *) temp_recvbuf + buf_exp * ((displs[sidx]) * recvtype_extent + soffset);
 
     ZCCL_float_single_thread_arg(sbuf, osbuf, &outSize, absErrBound, (recvcounts[sidx]), blockSize);
 
@@ -404,8 +419,8 @@ int MPIR_Allgatherv_intra_ring_RI2_st_oa_record(const void *sendbuf,
             ? chunk_count
             : (compressed_sizes[ridx] - roffset);
 
-        sbuf = (char *) temp_recvbuf + ((displs[sidx]) * recvtype_extent + soffset);
-        rbuf = (char *) temp_recvbuf + ((displs[ridx]) * recvtype_extent + roffset);
+        sbuf = (char *) temp_recvbuf + (buf_exp * (displs[sidx]) * recvtype_extent + soffset);
+        rbuf = (char *) temp_recvbuf + (buf_exp * (displs[ridx]) * recvtype_extent + roffset);
 
         if (!tosend)
             sendnow = 0;
@@ -460,7 +475,7 @@ int MPIR_Allgatherv_intra_ring_RI2_st_oa_record(const void *sendbuf,
             recvcounts[i],
             absErrBound,
             blockSize,
-            (char *) temp_recvbuf + displs[i] * recvtype_extent);
+            (char *) temp_recvbuf + buf_exp * displs[i] * recvtype_extent);
     }
     free(temp_recvbuf);
     free(compressed_sizes);
@@ -496,10 +511,13 @@ int MPI_Allreduce_ZCCL_RI2_st_oa_record(const void *sendbuf,
     int flag;
     MPI_Request reqs[2];
     MPI_Status stas[2];
-    extent = sizeof(datatype);
+    int buf_exp = 0;
+    extent = mpi_sizeof(datatype);
     is_inplace = (sendbuf == MPI_IN_PLACE);
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_size(comm, &nranks);
+
+    buf_exp = get_buf_exp(tmp_len * extent);
 
     size_t outSize;
     size_t byteLength;
@@ -527,12 +545,12 @@ int MPI_Allreduce_ZCCL_RI2_st_oa_record(const void *sendbuf,
         displs[i] = displs[i - 1] + cnts[i - 1];
 
     if (!is_inplace) {
-        memcpy(recvbuf, sendbuf, sizeof(datatype) * count);
+        memcpy(recvbuf, sendbuf, mpi_sizeof(datatype) * count);
     }
 
-    tmpbuf = (void *) malloc(tmp_len * extent);
+    tmpbuf = (void *) malloc(buf_exp * tmp_len * extent);
 
-    unsigned char *outputBytes = (unsigned char *) malloc(tmp_len * extent);
+    unsigned char *outputBytes = (unsigned char *) malloc( buf_exp * tmp_len * extent);
     float *newData = (float *) malloc(cnts[0] * extent);
 
     src = (nranks + rank - 1) % nranks;
@@ -543,11 +561,13 @@ int MPI_Allreduce_ZCCL_RI2_st_oa_record(const void *sendbuf,
         send_rank = (nranks + rank - 1 - i) % nranks;
 
         tag = tag_base;
-
-        mpi_errno = MPI_Irecv(tmpbuf, cnts[recv_rank] * extent, MPI_BYTE, src, tag, comm, &reqs[0]);
+        
+        mpi_errno = MPI_Irecv(tmpbuf, buf_exp * cnts[recv_rank] * extent, MPI_BYTE, src, tag, comm, &reqs[0]);
         if (mpi_errno) {
             exit(-1);
         }
+       /* printf("[Rank %d] Irecv from src=%d, recv_rank=%d, cnts_recv=%zu, expect_bytes=%zu\n",
+       rank, src, recv_rank, cnts[recv_rank], buf_exp * cnts[recv_rank] * extent);   */
         MPI_Test(&reqs[0], &flag, &stas[0]);
         ZCCL_float_single_thread_arg(outputBytes,
             (char *) recvbuf + displs[send_rank] * extent,
@@ -555,11 +575,10 @@ int MPI_Allreduce_ZCCL_RI2_st_oa_record(const void *sendbuf,
             absErrBound,
             cnts[send_rank],
             blockSize);
+        /*printf("[Rank %d] Isend to dst=%d, send_rank=%d, cnts_send=%zu, outSize=%zu\n",
+       rank, dst, send_rank, cnts[send_rank], outSize);*/
         unsigned char *bytes = outputBytes;
         mpi_errno = MPI_Isend(bytes, outSize, MPI_BYTE, dst, tag, comm, &reqs[1]);
-        if (mpi_errno) {
-            exit(-1);
-        }
         if (mpi_errno) {
             exit(-1);
         }
@@ -619,7 +638,7 @@ int MPI_Allreduce_ZCCL_RI2_st_oa_op_record(const void *sendbuf,
     MPI_Aint lb, true_extent;
     MPI_Aint *cnts, *displs;
     int send_rank, recv_rank, total_count;
-    int tmp_len = 0;
+    int tmp_len = 0, buf_exp = 0;
     double absErrBound = compressionRatio;
 
     tmp_len = count;
@@ -628,10 +647,12 @@ int MPI_Allreduce_ZCCL_RI2_st_oa_op_record(const void *sendbuf,
     int tag;
     MPI_Request reqs[2];
     MPI_Status stas[2];
-    extent = sizeof(datatype);
+    extent = mpi_sizeof(datatype);
     is_inplace = (sendbuf == MPI_IN_PLACE);
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_size(comm, &nranks);
+
+    buf_exp = get_buf_exp(tmp_len * extent);
 
     size_t outSize;
     size_t byteLength;
@@ -659,15 +680,15 @@ int MPI_Allreduce_ZCCL_RI2_st_oa_op_record(const void *sendbuf,
         displs[i] = displs[i - 1] + cnts[i - 1];
 
     if (!is_inplace) {
-        memcpy(recvbuf, sendbuf, sizeof(datatype) * count);
+        memcpy(recvbuf, sendbuf, mpi_sizeof(datatype) * count);
     }
 
-    tmpbuf = (void *) malloc(tmp_len * extent);
+    tmpbuf = (void *) malloc( buf_exp * tmp_len * extent);
     int chunk_size;
     chunk_size = SINGLETHREAD_CHUNK_SIZE;
     int chunk_num = cnts[0] / chunk_size;
     unsigned char *outputBytes =
-        (unsigned char *) malloc(tmp_len * extent + sizeof(size_t) * (chunk_num + 1));
+        (unsigned char *) malloc(tmp_len * extent * buf_exp + sizeof(size_t) * (chunk_num + 1));
     float *newData = (float *) malloc(cnts[0] * extent);
 
     src = (nranks + rank - 1) % nranks;
@@ -679,7 +700,7 @@ int MPI_Allreduce_ZCCL_RI2_st_oa_op_record(const void *sendbuf,
 
         tag = tag_base;
 
-        mpi_errno = MPI_Irecv(tmpbuf, cnts[recv_rank] * extent, MPI_BYTE, src, tag, comm, &reqs[0]);
+        mpi_errno = MPI_Irecv(tmpbuf, buf_exp * cnts[recv_rank] * extent, MPI_BYTE, src, tag, comm, &reqs[0]);
         if (mpi_errno) {
             exit(-1);
         }

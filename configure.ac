@@ -13,8 +13,8 @@ AC_CONFIG_SRCDIR([ZCCL/src/ZCCL.c])
 AC_CONFIG_HEADERS([config.h])
 
 # Checks for programs.
-# : ${CFLAGS=-ggdb -O0 -std=c99 -Wall}
-: ${CFLAGS=-O3 -std=c99 -Wall}
+: ${CFLAGS=-ggdb -O0 -std=c99 -Wall}
+# : ${CFLAGS=-O3 -std=c99 -Wall}
 AC_PROG_CC
 AC_PROG_FC
 AC_PROG_RANLIB
